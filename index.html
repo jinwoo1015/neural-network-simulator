@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Neural network simulator</title>
+<style>
+@font-face { font-family: Schibsted; src: url(lib/schibsted-grotesk-latin-wght-normal.woff2); font-weight: 400 900; }
+@font-face { font-family: Spline; src: url(lib/spline-sans-mono-latin-400-normal.woff2); }
+:root {
+  color-scheme: light;
+  --page: #f3f6f7; --stage: #dde5e8; --panel: #fff; --line: #c6d1d6;
+  --ink: #14242b; --soft: #4d5f68; --pos: #c93a06; --neg: #17559f;
+  --num: Spline, ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 15px/1.5 Schibsted, sans-serif; }
+h1, h2, h3, p { margin: 0; }
+h1 { font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
+h2 { font-size: 21px; font-weight: 750; line-height: 1.2; letter-spacing: -.01em; }
+h3 { font-size: 15px; font-weight: 700; }
+button, select, input { font: inherit; color: inherit; accent-color: var(--ink); }
+button { cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 6px 13px; font-weight: 600; white-space: nowrap; }
+button:hover { border-color: var(--ink); }
+:focus-visible { outline: 3px solid #f0a35e; outline-offset: 2px; }
+[hidden] { display: none !important; }
+.soft { color: var(--soft); }
+.num, td, .cells { font-family: var(--num); font-variant-numeric: tabular-nums; }
+
+header { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 32px; padding: 14px 24px; }
+nav { display: flex; gap: 4px; }
+nav button { background: none; border-color: transparent; }
+nav button[aria-pressed=true] { background: var(--ink); color: #fff; }
+
+#bar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 26px; padding: 12px 24px; background: var(--panel); border-block: 1px solid var(--line); }
+#bar .buttons { display: flex; gap: 8px; }
+#train { background: var(--ink); border-color: var(--ink); color: #fff; min-width: 84px; }
+#bar label { display: flex; align-items: center; gap: 8px; }
+#bar select { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); }
+dl { display: flex; gap: 26px; margin: 0; }
+dt { font-size: 13px; color: var(--soft); line-height: 1.3; }
+dd { margin: 0; font: 17px/1.3 var(--num); font-variant-numeric: tabular-nums; min-width: 4.5ch; }
+#loss { flex: 1 1 240px; min-width: 200px; position: relative; height: 52px; }
+#loss svg { width: 100%; height: 100%; display: block; overflow: visible; }
+#loss span { position: absolute; right: 0; top: -3px; font-size: 13px; color: var(--soft); background: var(--panel); padding-left: 6px; }
+
+main { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 22px; padding: 18px 24px 40px; max-width: 1640px; margin: auto; align-items: start; }
+#lead { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 24px; margin-bottom: 12px; }
+#lead p { max-width: 68ch; flex: 1 1 340px; }
+.stage { background: var(--stage); border-radius: 10px; position: relative; overflow: hidden; }
+#net { height: clamp(300px, 52vh, 520px); }
+#net canvas { display: block; }
+.tag { position: absolute; left: 0; top: 0; padding: 2px 8px; font-size: 13px; line-height: 1.25; text-align: center; background: none; border-color: transparent; }
+.tag small { display: block; font-size: 12px; font-weight: 400; color: var(--soft); }
+.tag[aria-pressed=true] { background: var(--ink); color: #fff; }
+.tag[aria-pressed=true] small { color: #cfdade; }
+.cls { position: absolute; left: 0; top: 0; font: 14px/1 var(--num); pointer-events: none; }
+#tip { position: absolute; left: 0; top: 0; background: var(--ink); color: #fff; font-size: 13px; padding: 3px 8px; border-radius: 5px; pointer-events: none; white-space: nowrap; }
+#key { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--soft); }
+#key i { width: 110px; height: 10px; border-radius: 3px; }
+
+#cell { display: block; width: 100%; padding: 12px 10px; }
+#cell path { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+#cell text { font: 600 14px Schibsted, sans-serif; fill: var(--ink); }
+#cell .v text { font: 13px var(--num); text-anchor: middle; dominant-baseline: central; pointer-events: none; }
+#cell .v { cursor: pointer; }
+#cell .v rect { stroke: var(--stage); stroke-width: 2; }
+#cell .v.unit rect { stroke: #7f929b; }
+#cell .v.on rect { stroke: var(--ink); stroke-width: 3; }
+#cell .op circle, #cell .op rect { fill: #fff; stroke: var(--ink); stroke-width: 1.5; }
+#cell .op text { text-anchor: middle; dominant-baseline: central; }
+#cell .small { font-weight: 400; font-size: 13px; fill: var(--soft); }
+
+.row { display: flex; flex-wrap: wrap; gap: 26px 36px; margin-top: 22px; }
+.row h3 { margin-bottom: 8px; }
+.pic { image-rendering: pixelated; border: 1px solid var(--line); border-radius: 4px; display: block; background: #fff; }
+.buttons { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+#pad { width: 196px; height: 196px; image-rendering: auto; cursor: crosshair; touch-action: none; }
+#answer { flex: 1 1 230px; max-width: 340px; }
+.bars { display: grid; grid-template-columns: 1.2ch 1fr 4.5ch; gap: 3px 10px; align-items: center; font: 13px/1.25 var(--num); }
+.bars i { height: 12px; background: var(--ink); border-radius: 0 4px 4px 0; min-width: 1px; }
+.bars span:nth-child(3n) { text-align: right; }
+#filters { display: grid; grid-template-columns: repeat(4, 62px); gap: 10px; }
+#filters button { padding: 4px; }
+#filters button[aria-pressed=true] { border-color: var(--ink); box-shadow: 0 0 0 1px var(--ink); }
+#filters canvas { width: 52px; height: 52px; image-rendering: pixelated; display: block; border-radius: 3px; }
+.trio { display: flex; flex-wrap: wrap; gap: 14px; }
+.trio canvas { width: 120px; height: 120px; }
+figure { margin: 0; }
+figcaption { font-size: 13px; color: var(--soft); margin-top: 4px; }
+#map { width: min(400px, 100%); aspect-ratio: 1; image-rendering: auto; cursor: crosshair; touch-action: none; }
+.modes { display: flex; gap: 18px; margin-bottom: 8px; }
+.modes label { display: flex; gap: 6px; align-items: center; }
+
+#time { display: grid; grid-template-columns: 118px repeat(12, minmax(34px, 1fr)); gap: 3px; align-items: center; overflow-x: auto; padding: 4px; }
+#time > span { font-size: 13px; line-height: 1.25; }
+#time button { padding: 3px 0; font: 12px/1.5 var(--num); border-radius: 4px; border-width: 2px; }
+#time .heat { border-color: transparent; }
+#time .now { border-color: #7f929b; }
+#time .on, #time .step[aria-pressed=true] { border-color: var(--ink); }
+#time .step[aria-pressed=true] { background: var(--ink); color: #fff; }
+#time input { margin: 2px auto; display: block; }
+#time input[type=range] { writing-mode: vertical-lr; direction: rtl; height: 78px; width: 20px; }
+#time input[type=checkbox] { width: 18px; height: 18px; }
+#track { grid-column: 2 / -1; height: 84px; width: 100%; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+#track path { fill: none; vector-effect: non-scaling-stroke; stroke-width: 2; stroke: var(--ink); }
+#track .want { stroke: #8a9ba3; stroke-width: 6; }
+.swatch { display: inline-block; width: 20px; vertical-align: middle; margin-right: 5px; border-top: 2px solid var(--ink); }
+.swatch.want { border-top: 6px solid #8a9ba3; }
+
+aside { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 18px 20px 20px; position: sticky; top: 14px; max-height: calc(100vh - 28px); overflow: auto; }
+aside > * + * { margin-top: 12px; }
+aside h3 { margin-top: 18px; }
+.big { display: flex; align-items: center; gap: 12px; font: 26px/1 var(--num); }
+.big i { width: 30px; height: 30px; border-radius: 5px; border: 1px solid var(--line); }
+.sum { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-family: var(--num); font-size: 13px; }
+.cells { display: inline-grid; gap: 2px; font-size: 12px; }
+.cells i { font-style: normal; width: 42px; height: 26px; display: grid; place-items: center; border-radius: 3px; border: 1px solid var(--line); }
+.cells.mini { gap: 1px; } .cells.mini i { width: 11px; height: 11px; border-radius: 1px; }
+.cells i.hot { outline: 2px solid var(--ink); outline-offset: 0; }
+figure.mat figcaption { text-align: center; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th { text-align: right; font-weight: 600; padding: 2px 0 4px 8px; color: var(--soft); }
+th:first-child, td:first-child { text-align: left; padding-left: 0; font-family: Schibsted, sans-serif; }
+td { text-align: right; padding: 2.5px 0 2.5px 8px; }
+td i { display: inline-block; height: 9px; border-radius: 2px; vertical-align: middle; }
+td.bar { width: 74px; text-align: left; }
+tr.total td { border-top: 1px solid var(--ink); font-weight: 700; padding-top: 5px; }
+.act { display: flex; gap: 14px; align-items: center; }
+.act svg { width: 120px; height: 72px; flex: none; }
+.act path { fill: none; stroke: var(--ink); stroke-width: 2; }
+.act line { stroke: var(--line); }
+.act circle { fill: var(--pos); stroke: #fff; stroke-width: 2; }
+aside .pic { width: 104px; height: 104px; }
+
+@media (max-width: 1000px) {
+  main { grid-template-columns: minmax(0, 1fr); padding-inline: 14px; }
+  aside { position: static; max-height: none; }
+  header, #bar { padding-inline: 14px; }
+  .scroll { overflow-x: auto; }
+  #net, #cell { width: 760px; }
+}
+</style>
+</head>
+<body>
+<header>
+  <h1>Neural network simulator</h1>
+  <nav aria-label="Model">
+    <button data-model="cnn">ConvNN</button>
+    <button data-model="lstm">LSTM</button>
+    <button data-model="ae">Autoencoder</button>
+  </nav>
+  <div id="key">negative <i></i> positive</div>
+</header>
+
+<div id="bar">
+  <div class="buttons" style="margin:0">
+    <button id="train">Train</button>
+    <button id="once" title="Learn from 16 examples, then stop">One batch</button>
+    <button id="reset" title="Forget everything and start from random weights">Reset</button>
+  </div>
+  <label>Learning rate
+    <select id="lr"><option>0.0003</option><option>0.001</option><option>0.003</option><option>0.01</option><option>0.03</option><option>0.1</option></select>
+  </label>
+  <label data-view="ae">Numbers in the code
+    <select id="code"><option>2</option><option>8</option><option>32</option></select>
+  </label>
+  <dl>
+    <div><dt>Examples seen</dt><dd id="seen"></dd></div>
+    <div><dt id="scoreName"></dt><dd id="score"></dd></div>
+  </dl>
+  <div id="loss"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path fill="none" stroke="#14242b" stroke-width="2" vector-effect="non-scaling-stroke"/></svg><span></span></div>
+</div>
+
+<main>
+  <div>
+    <div id="lead"><p></p><button id="play"></button></div>
+    <div class="scroll">
+      <div id="net" class="stage" tabindex="0" role="application" aria-label="3D view of the network. Arrow keys move to the next neuron."><div id="tip" hidden></div></div>
+      <svg id="cell" class="stage" viewBox="0 0 960 400" role="group" aria-label="LSTM cell at the chosen step"></svg>
+    </div>
+
+    <section data-view="cnn" class="row">
+      <div>
+        <h3>Draw a digit</h3>
+        <canvas id="pad" class="pic" width="280" height="280" aria-label="Drawing area"></canvas>
+        <div class="buttons"><button id="clear">Clear</button><button data-next>Next test digit</button></div>
+      </div>
+      <div id="answer"><h3></h3><div class="bars"></div></div>
+      <div>
+        <h3>Filters in convolution 1</h3>
+        <div id="filters"></div>
+        <p class="soft" style="max-width:280px;margin-top:8px">Each is 3 × 3 learned weights. Pick one to follow it.</p>
+      </div>
+    </section>
+
+    <section data-view="lstm" class="row"><div style="flex:1;min-width:0">
+      <h3 id="unitName"></h3>
+      <div id="time"></div>
+      <div class="buttons"><button id="reseq">New sequence</button></div>
+    </div></section>
+
+    <section data-view="ae" class="row">
+      <div>
+        <h3>In, out, and what was lost</h3>
+        <div class="trio">
+          <figure><canvas id="aeIn" class="pic"></canvas><figcaption>Input</figcaption></figure>
+          <figure><canvas id="aeOut" class="pic"></canvas><figcaption>Rebuilt</figcaption></figure>
+          <figure><canvas id="aeErr" class="pic"></canvas><figcaption id="errCap"></figcaption></figure>
+        </div>
+        <div class="buttons"><button data-next>Next test digit</button><button id="unpick">Back to this digit's code</button></div>
+      </div>
+      <p id="noMap" class="soft" style="flex:1 1 280px;max-width:44ch">The map needs a code of exactly 2 numbers, one for each direction. With more numbers there is no flat map to draw, but the rebuilt picture gets much sharper.</p>
+      <div id="mapBox" style="flex:1 1 320px;min-width:0">
+        <h3>Map of the 2-number code</h3>
+        <div class="modes">
+          <label><input type="radio" name="mode" value="digits" checked>Where test digits land</label>
+          <label><input type="radio" name="mode" value="decoded">What each spot decodes to</label>
+        </div>
+        <canvas id="map" class="pic" width="800" height="800" tabindex="0" role="application" aria-label="Code map. Drag, or use arrow keys, to decode a point."></canvas>
+        <p class="soft" style="max-width:400px;margin-top:8px">Drag anywhere to feed that point to the decoder. Digits of the same class as the input are drawn dark.</p>
+      </div>
+    </section>
+  </div>
+  <aside id="why" aria-label="How the selected neuron gets its value"></aside>
+</main>
+<script src="lib/three.js"></script>
+<script src="data.js"></script>
+<script src="nn.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
