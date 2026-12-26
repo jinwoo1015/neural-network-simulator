@@ -3,15 +3,9 @@
 const assert = require('node:assert');
 require('./nn.js');
 require('./data.js');
-const { ConvNet, LSTM, Autoencoder, trainBatch, digits, average } = globalThis.NN;
+const { ConvNet, LSTM, Autoencoder, trainBatch, digits, average, random } = globalThis.NN;
 
-let seed = 7; // mulberry32, so runs repeat
-const rand = () => {
-  let t = seed += 0x6D2B79F5;
-  t = Math.imul(t ^ t >>> 15, t | 1);
-  t ^= t + Math.imul(t ^ t >>> 7, t | 61);
-  return ((t ^ t >>> 14) >>> 0) / 4294967296;
-};
+const rand = random(7); // fixed seed, so runs repeat
 const all = digits(globalThis.MNIST), train = all.slice(0, 2500), test = all.slice(2500), mean = average(train);
 const pick = () => train[rand() * train.length | 0];
 

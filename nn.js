@@ -256,5 +256,24 @@
     return mean;
   }
 
-  globalThis.NN = { ConvNet, LSTM, Autoencoder, trainBatch, digits, average };
+  // Repeatable random numbers (mulberry32) for training scripts and tests.
+  function random(seed) {
+    return () => {
+      let t = seed += 0x6D2B79F5;
+      t = Math.imul(t ^ t >>> 15, t | 1);
+      t ^= t + Math.imul(t ^ t >>> 7, t | 61);
+      return ((t ^ t >>> 14) >>> 0) / 4294967296;
+    };
+  }
+
+  // Put weights saved by train.js into a network.
+  function load(net, saved) {
+    saved.blocks.forEach(([scale, text], n) => {
+      const bytes = Uint8Array.from(atob(text), c => c.charCodeAt(0));
+      net.params[n].w.set(Array.from(new Int16Array(bytes.buffer), v => v * scale));
+    });
+    return net;
+  }
+
+  globalThis.NN = { ConvNet, LSTM, Autoencoder, trainBatch, digits, average, random, load };
 })();

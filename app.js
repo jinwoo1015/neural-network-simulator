@@ -1,4 +1,4 @@
-const { ConvNet, LSTM, Autoencoder, trainBatch, digits, average } = NN;
+const { ConvNet, LSTM, Autoencoder, trainBatch, digits, average, load } = NN;
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
 const all = digits(MNIST), trainSet = all.slice(0, 2500), testSet = all.slice(2500), meanDigit = average(trainSet);
 const batchOf = make => Array.from({ length: 16 }, make);
@@ -36,10 +36,10 @@ function cells(vals, cols, scale, { mini, hot } = {}) {
 }
 const matrix = (vals, scale, caption) => `<figure class="mat">${cells(vals, 3, scale)}<figcaption>${caption}</figcaption></figure>`;
 
-// Weighted sum as a table. Shows the 8 terms that matter most and folds the rest into one row.
+// Weighted sum as a table. Shows the 6 terms that matter most and folds the rest into one row.
 function sumTable(terms, bias, heads = ['Value', 'Weight']) {
   terms = terms.map(t => ({ ...t, p: t.x * t.w })).sort((a, b) => Math.abs(b.p) - Math.abs(a.p));
-  const top = terms.slice(0, 8), rest = terms.slice(8);
+  const top = terms.slice(0, 6), rest = terms.slice(6);
   const rows = top.map(t => [t.name, fmt(t.x), fmt(t.w), t.p]);
   if (rest.length) rows.push([`${rest.length} smaller terms`, '', '', rest.reduce((s, t) => s + t.p, 0)]);
   if (bias !== undefined) rows.push(['Bias', '', '', bias]);
@@ -63,8 +63,8 @@ function activation(kind, z) {
 }
 
 function explain({ title, where, value, scale = 1, what, how }) {
-  $('#why').innerHTML = `<div><h2>${title}</h2><p class="soft">${where}</p></div>
-    <div class="big"><i style="background:${css(value / scale)}"></i>${fmt(value)}</div><p>${what}</p>` + (how ? `<h3>How this number is made</h3>${how}` : '');
+  $('#why').innerHTML = `<div><div><h2>${title}</h2><p class="soft">${where}</p></div>
+    <div class="big"><i style="background:${css(value / scale)}"></i>${fmt(value)}</div><p>${what}</p></div>` + (how ? `<div class="how"><h3>How this number is made</h3>${how}</div>` : '');
   $$('#why canvas').forEach((c, k) => paint(c, ...pictures[k]));
   pictures = [];
 }
@@ -129,7 +129,11 @@ class Net3D {
     });
     this.names = (model.outNames || []).map(t => Object.assign(document.createElement('span'), { className: 'cls', textContent: t }));
   }
-  top(k) { return this.height[k]; }
+  // A lesson step can show only some layers, and only one map of the last one.
+  shown(li, k) {
+    const f = this.focus, [R, C] = this.layers[li].side;
+    return !f || (li >= f[0] && li <= f[1] && (f[2] === undefined || li < f[1] || (k / (R * C) | 0) === f[2]));
+  }
   update() {
     const m = new THREE.Matrix4();
     this.height = [];
@@ -139,7 +143,9 @@ class Net3D {
       for (let k = 0; k < L.count; k++) {
         const [x, y, s] = this.pos[L.first + k], v = vals[k] / scale, z = s * (0.25 + 1.6 * Math.min(1, Math.abs(v)));
         this.height.push(z);
-        this.mesh.setMatrixAt(L.first + k, m.makeScale(s, s, z).setPosition(x, y, 0));
+        if (this.shown(this.layers.indexOf(L), k)) m.makeScale(s, s, z).setPosition(x, y, 0);
+        else m.makeScale(1e-3, 1e-3, 1e-3).setPosition(0, 0, -1500);
+        this.mesh.setMatrixAt(L.first + k, m);
         this.mesh.setColorAt(L.first + k, three[shade(v)]);
       }
     }
@@ -147,7 +153,7 @@ class Net3D {
 
     // Dark plates behind the chosen neuron and the neurons it reads, and a line for each input.
     const [li, idx] = this.model.sel, L = this.layers[li], at = L.first + idx, [sx, sy] = this.pos[at];
-    const src = this.model.sources(li, idx), from = li ? this.layers[li - 1].first : 0, strongest = maxAbs(src.map(s => s[1]));
+    const src = li && this.shown(li - 1, 0) ? this.model.sources(li, idx) : [], from = li ? this.layers[li - 1].first : 0, strongest = maxAbs(src.map(s => s[1]));
     const plated = [at, ...(src.length <= 72 ? src.map(s => from + s[0]) : [])];
     plated.forEach((k, n) => { const [x, y, s] = this.pos[k]; this.plates.setMatrixAt(n, m.makeScale(s * 1.35, s * 1.35, s * 0.2).setPosition(x, y, -0.05)); });
     this.plates.count = plated.length;
@@ -163,17 +169,32 @@ class Net3D {
     this.tags.forEach((t, k) => t.setAttribute('aria-pressed', k === li));
     this.draw();
   }
-  fit() {
+  fit(glide) {
     const { clientWidth: w, clientHeight: h } = $('#net'), t = Math.tan(camera.fov / 2 * Math.PI / 180);
     if (!w) return;
     view.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    const d = Math.max((this.size[0] + 24) / camera.aspect, this.size[1] + 24) / 2 / t;
-    orbit.target.set(0, -4, 0);
-    camera.position.set(-0.14, 0.12, 1).normalize().multiplyScalar(d).add(orbit.target);
-    orbit.update();
-    this.draw();
+    const b = [Infinity, -Infinity, Infinity, -Infinity];
+    this.layers.forEach((L, li) => { for (let k = 0; k < L.count; k++) if (this.shown(li, k)) {
+      const [x, y, s] = this.pos[L.first + k];
+      b[0] = Math.min(b[0], x - s / 2); b[1] = Math.max(b[1], x + s / 2); b[2] = Math.min(b[2], y - s / 2); b[3] = Math.max(b[3], y + s / 2);
+    } });
+    this.floor = b[2];
+    const wide = b[1] - b[0], tall = b[3] - b[2], d = Math.max((wide * 1.12 + 9) / camera.aspect, tall * 1.2 + 13) / 2 / t;
+    const target = new THREE.Vector3((b[0] + b[1]) / 2, (b[2] + b[3]) / 2 - 0.07 * tall - 1, 0);
+    const spot = new THREE.Vector3(-0.14, 0.12, 1).normalize().multiplyScalar(d).add(target);
+    const target0 = orbit.target.clone(), spot0 = camera.position.clone(), t0 = performance.now();
+    cancelAnimationFrame(this.gliding);
+    const go = () => {
+      const k = glide && !matchMedia('(prefers-reduced-motion: reduce)').matches ? Math.min(1, (performance.now() - t0) / 700) : 1, ease = 1 - (1 - k) ** 3;
+      orbit.target.lerpVectors(target0, target, ease);
+      camera.position.lerpVectors(spot0, spot, ease);
+      orbit.update();
+      this.draw();
+      if (k < 1) this.gliding = requestAnimationFrame(go);
+    };
+    go();
   }
   place(el, x, y, z, shift) {
     const v = new THREE.Vector3(x, y, z).project(camera), { clientWidth: w, clientHeight: h } = $('#net');
@@ -182,8 +203,16 @@ class Net3D {
   draw() {
     if (!this.height) return;
     view.render(this.scene, camera);
-    this.layers.forEach((L, k) => this.place(this.tags[k], L.mid, -this.size[1] / 2 - 2, 0, 'translate(-50%, 0)'));
+    const f = this.focus;
+    this.layers.forEach((L, k) => {
+      this.tags[k].hidden = !!f && (k < f[0] || k > f[1]);
+      this.tags[k].lastChild.textContent = f && f[2] !== undefined && k === f[1] ? `only map ${f[2] + 1} of ${L.maps}` : L.sub;
+      const cells = L.side[0] * L.side[1], first = L.first + (f?.[2] ?? 0) * cells;
+      const mid = f && f[2] !== undefined && k === f[1] ? (this.pos[first][0] + this.pos[first + cells - 1][0]) / 2 : L.mid;
+      this.place(this.tags[k], mid, this.floor - 1.5, 0, 'translate(-50%, 0)');
+    });
     const last = this.layers.at(-1);
+    this.names.forEach(n => n.hidden = !!f && f[1] < this.layers.length - 1);
     this.names.forEach((n, k) => { const [x, y, s] = this.pos[last.first + k]; this.place(n, x + s * 0.8, y, 0, 'translate(4px, -50%)'); });
   }
   hit(e) {
@@ -200,6 +229,7 @@ class Net3D {
     const [li, idx] = this.model.sel, L = this.layers[li], [x, y] = this.pos[L.first + idx];
     let best = idx, near = Infinity;
     for (let k = 0; k < L.count; k++) {
+      if (!this.shown(li, k)) continue;
       const [px, py] = this.pos[L.first + k], ahead = (px - x) * dx + (py - y) * dy, aside = Math.abs((px - x) * dy) + Math.abs((py - y) * dx);
       if (ahead > 0.01 && ahead + 3 * aside < near) { near = ahead + 3 * aside; best = k; }
     }
@@ -236,6 +266,7 @@ new ResizeObserver(() => net3d && net3d.fit()).observe($('#net'));
 // ---------- ConvNN ----------
 let digit = 8; // which test digit both image models are looking at (8 is a clear "2")
 const cnn = {
+  key: 'cnn',
   lead: 'Reads a handwritten digit. Small filters slide over the picture looking for strokes, pooling shrinks the result, and the last layer votes for 0 to 9.',
   playName: 'Slide the filter', speed: 260, lr: '0.003', gap: 9, outNames: [...'0123456789'],
   scoreName: 'Test accuracy', sel: [1, 144 + 5 * 12 + 7], x: testSet[0][0],
@@ -379,7 +410,8 @@ $$('[data-next]').forEach(b => b.onclick = () => { digit = (digit + 1) % testSet
 
 // ---------- Autoencoder ----------
 const ae = {
-  lead: 'Squeezes a picture of 196 pixels into a short code, then rebuilds the picture from that code alone. A longer code gives a sharper copy: train it with 2 numbers, then try 8 and 32.',
+  get key() { return 'ae' + this.code; },
+  lead: 'Squeezes a picture of 196 pixels into a short code, then rebuilds the picture from that code alone. A longer code gives a sharper copy: compare 2, 8 and 32 numbers.',
   playName: 'Wander the map', speed: 60, lr: '0.003', gap: 13, scoreName: 'Error per pixel', sel: [2, 0], x: testSet[0][0], pick: null, mode: 'digits', turn: 0, code: 2,
   make: () => new Autoencoder(meanDigit, ae.code),
   batch: () => batchOf(() => trainSet[Math.random() * trainSet.length | 0]),
@@ -440,7 +472,7 @@ const ae = {
     $('#errCap').textContent = 'Rebuilt − input';
     $('#unpick').hidden = !this.pick;
     const flat = this.code === 2;
-    $('#mapBox').hidden = $('#play').hidden = !flat;
+    $('#mapBox').hidden = $('#play').disabled = !flat;
     $('#noMap').hidden = flat;
     if (flat && slow) this.survey();
     if (flat) this.drawMap();
@@ -496,6 +528,7 @@ $$('[name=mode]').forEach(r => r.onchange = () => { ae.mode = r.value; ae.drawMa
 // ---------- LSTM ----------
 const NAMES = { f: 'Forget gate', i: 'Input gate', g: 'Candidate', o: 'Output gate', c: 'Memory', h: 'Output' };
 const lstm = {
+  key: 'lstm',
   lead: 'Reads a sequence one step at a time. The job: when “write” is on, remember that value, and keep answering with it until the next write. Watch the gates learn when to keep and when to replace.',
   playName: 'Play through time', speed: 900, lr: '0.01', scoreName: 'Recall error', sel: ['f', 0], t: 1,
   seq: [[0.3, 0], [0.8, 1], [-0.4, 0], [0.1, 0], [-0.6, 0], [-0.7, 1], [0.5, 0], [0.9, 0], [0.2, 1], [-0.9, 0], [-0.3, 0], [0.6, 0]],
@@ -518,7 +551,7 @@ const lstm = {
     if (q === 'i') return gate('Input gate', `Decides how much of the new candidate is let into memory. Here it lets in ${pct(value)}. After training it should open mainly when “write” is on.`);
     if (q === 'g') return gate('Candidate', 'The new content that could be stored. It is only a proposal: the input gate decides how much of it gets in.');
     if (q === 'o') return gate('Output gate', `Decides how much of the memory is shown outside the cell. Here it shows ${pct(value)}. The memory itself is not changed by this.`);
-    if (q === 'c') return explain({ title: 'Memory', value, scale: 2, where: unit,
+    if (q === 'c') return explain({ title: 'Memory', value, scale: this.mem, where: unit,
       what: 'The long-term memory. It only passes through one multiply and one add per step, which is why an LSTM can hold on to something for a long time.',
       how: sumTable([{ name: 'Forget gate × old memory', x: s.f[u], w: s.cPrev[u] }, { name: 'Input gate × candidate', x: s.i[u], w: s.g[u] }], undefined, ['Gate', 'content']) });
     if (q === 'h') return explain({ title: 'Output', value, where: unit,
@@ -529,14 +562,15 @@ const lstm = {
       how: sumTable(Array.from(s.h, (x, k) => ({ name: `Output ${k + 1}`, x, w: net.Wy.w[k] })), net.by.w[0]) });
     if (q === 'x') return explain({ title: u ? 'Write flag' : 'Value', value, where: step,
       what: u ? 'When this is 1, the network should store the value arriving now. When it is 0, it should ignore it. You can switch it below.' : 'The number arriving at this step. It only matters if “write” is on. You can drag it below.' });
-    explain({ title: q === 'cPrev' ? 'Memory before' : 'Output before', value, scale: q === 'cPrev' ? 2 : 1, where: unit,
+    explain({ title: q === 'cPrev' ? 'Memory before' : 'Output before', value, scale: q === 'cPrev' ? this.mem : 1, where: unit,
       what: t ? `Carried over unchanged from step ${t}. Go back one step to see how it was made.` : 'This is the first step, so it starts at 0.' });
   },
   show() {
     this.net.forward(this.seq);
+    this.mem = maxAbs(this.net.a.flatMap(st => [...st.c])); // memory has no fixed range, so scale its color to this sequence
     const [q, u] = this.sel, a = this.net.a, s = a[this.t], unit = q === 'x' || q === 'y' ? this.unit || 0 : this.unit = u;
     for (const v of vecs) {
-      const val = this.values(v.q)[v.u], shown = val / (v.q[0] === 'c' ? 2 : 1); // memory can pass 1, so it gets a wider scale
+      const val = this.values(v.q)[v.u], shown = val / (v.q[0] === 'c' ? this.mem : 1);
       v.rect.style.fill = css(shown);
       v.text.style.fill = inkOn(shown);
       v.text.textContent = fmt(val);
@@ -544,9 +578,9 @@ const lstm = {
       v.g.setAttribute('class', 'v' + (v.q === q && v.u === u ? ' on' : v.u === unit && v.q !== 'x' && v.q !== 'y' ? ' unit' : ''));
     }
     for (const k of ['f', 'i', 'o']) pipes[k].style.strokeWidth = 1 + 7 * s[k][unit];
-    $('#unitName').textContent = `The whole sequence, seen by unit ${unit + 1}`;
+    $('#unitName').textContent = gatesShown() ? `The whole sequence, seen by unit ${unit + 1}` : 'The sequence';
     heat.forEach(({ el, q: hq, t }) => {
-      const val = a[t][hq][unit], shown = val / (hq === 'c' ? 2 : 1);
+      const val = a[t][hq][unit], shown = val / (hq === 'c' ? this.mem : 1);
       el.style.background = css(shown);
       el.style.color = inkOn(shown);
       el.textContent = fmt(val);
@@ -570,18 +604,18 @@ const svg = (tag, attrs, parent, text) => {
   return el;
 };
 const cell = $('#cell'), vecs = [], pipes = {};
-for (const [d, key] of [
-  ['M70 80H203'], ['M227 80H388', 'f'], ['M412 80H500'], ['M550 80H945'],
-  ['M215 228V92'], ['M345 228V165H388'], ['M455 228V165H412'], ['M400 153V92', 'i'],
-  ['M740 80V153'], ['M665 228V165H728'], ['M752 165H800', 'o'], ['M850 165H895'],
-  ['M70 230H120V376'], ['M70 350H120'], ['M120 376H665V316'], ['M215 376V316'], ['M345 376V316'], ['M455 376V316'],
-]) { const p = svg('path', { d }, cell); if (key) pipes[key] = p; }
-for (const [x, y, t] of [[215, 80, '×'], [400, 80, '+'], [400, 165, '×'], [740, 165, '×']]) {
-  const g = svg('g', { class: 'op' }, cell);
+for (const [d, key, gate] of [
+  ['M70 80H203', 'cPrev'], ['M227 80H388', 'f', 1], ['M412 80H500', 'c'], ['M550 80H945', 'c'],
+  ['M215 228V92', 'f'], ['M345 228V165H388', 'i'], ['M455 228V165H412', 'g'], ['M400 153V92', 'i', 1],
+  ['M740 80V153', 'h'], ['M665 228V165H728', 'o'], ['M752 165H800', 'o', 1], ['M850 165H895', 'y'],
+  ['M70 230H120V376', 'in'], ['M70 350H120', 'in'], ['M120 376H455', 'in'], ['M455 376H665V316', 'o'], ['M215 376V316', 'f'], ['M345 376V316', 'i'], ['M455 376V316', 'g'],
+]) { const p = svg('path', { d, 'data-of': key }, cell); if (gate) pipes[key] = p; }
+for (const [x, y, t, key] of [[215, 80, '×', 'f'], [400, 80, '+', 'c'], [400, 165, '×', 'i'], [740, 165, '×', 'h']]) {
+  const g = svg('g', { class: 'op', 'data-of': key }, cell);
   svg('circle', { cx: x, cy: y, r: 12 }, g);
   svg('text', { x, y }, g, t);
 }
-{ const g = svg('g', { class: 'op' }, cell); svg('rect', { x: 718, y: 107, width: 44, height: 22, rx: 11 }, g); svg('text', { x: 740, y: 119 }, g, 'tanh'); }
+{ const g = svg('g', { class: 'op', 'data-of': 'h' }, cell); svg('rect', { x: 718, y: 107, width: 44, height: 22, rx: 11 }, g); svg('text', { x: 740, y: 119 }, g, 'tanh'); }
 svg('text', { x: 945, y: 70, 'text-anchor': 'end', class: 'small' }, cell, 'to the next step');
 svg('text', { x: 945, y: 372, 'text-anchor': 'end', class: 'small' }, cell, 'Thicker line: gate more open');
 for (const [q, label, x, y, n, lx = x, ly = y - 9] of [
@@ -589,9 +623,10 @@ for (const [q, label, x, y, n, lx = x, ly = y - 9] of [
   ['f', 'Forget gate', 190, 228, 4, 222, 219], ['i', 'Input gate', 320, 228, 4, 352, 219], ['g', 'Candidate', 430, 228, 4, 462, 219], ['o', 'Output gate', 640, 228, 4, 672, 219],
   ['c', 'Memory now', 500, 36, 4], ['h', 'Output now', 800, 121, 4], ['y', 'Answer', 895, 154, 1],
 ]) {
-  svg('text', { x: lx, y: ly }, cell, label);
+  const box = svg('g', { 'data-of': q }, cell);
+  svg('text', { x: lx, y: ly }, box, label);
   for (let u = 0; u < n; u++) {
-    const g = svg('g', { class: 'v', tabindex: 0, role: 'button' }, cell);
+    const g = svg('g', { class: 'v', tabindex: 0, role: 'button' }, box);
     const rect = svg('rect', { x, y: y + u * 22, width: 50, height: 22, rx: 4 }, g);
     const text = svg('text', { x: x + 25, y: y + u * 22 + 11.5 }, g, ' ');
     if (q === 'x') svg('text', { x: x + 55, y: y + u * 22 + 15, class: 'small', style: 'text-anchor:start;dominant-baseline:auto;font:13px Schibsted' }, g, u ? 'write' : 'value');
@@ -615,10 +650,12 @@ const heat = [];
   add('span', {}, '<i class="swatch"></i>Answer<br><i class="swatch want"></i>Correct');
   time.insertAdjacentHTML('beforeend', '<svg id="track" viewBox="0 0 12 2.5" preserveAspectRatio="none" role="img" aria-label="Network answer against the correct answer"><path class="want"/><path class="got"/></svg>');
   for (const q in NAMES) {
-    add('span', {}, NAMES[q]);
+    add('span', {}, NAMES[q]).dataset.part = 'gates';
     twelve(t => heat.push({ q, t, el: add('button', { tabIndex: -1, onclick() { lstm.t = t; lstm.sel = [q, lstm.unit || 0]; show(); } }) }));
   }
+  heat.forEach(({ el }) => el.dataset.part = 'gates');
 }
+const gatesShown = () => !heat[0].el.hidden;
 function syncSequence() {
   $$('#time [type=range]').forEach((el, t) => el.value = lstm.seq[t][0]);
   $$('#time [type=checkbox]').forEach((el, t) => el.checked = lstm.seq[t][1]);
@@ -626,10 +663,15 @@ function syncSequence() {
 $('#reseq').onclick = () => { [lstm.seq] = LSTM.sample(); syncSequence(); show(); };
 
 // ---------- Training, playing, switching ----------
-const models = { cnn, lstm, ae };
+const models = { cnn, lstm, ae }; // course.js adds the basics
 let now, training = false, playing = 0, lastSlow = 0;
 
 function reset(m) { Object.assign(m, { net: m.make(), seen: 0, history: [], every: 1, smooth: null }); }
+function useTrained(m) {
+  reset(m);
+  load(m.net, TRAINED[m.key]);
+  m.seen = TRAINED[m.key].seen;
+}
 function step() {
   const loss = trainBatch(now.net, now.batch(), +$('#lr').value);
   now.seen += 16;
@@ -639,7 +681,7 @@ function step() {
 }
 function lossChart(at) {
   const h = now.history, note = $('#loss span');
-  if (!h.length) { $('#loss path').setAttribute('d', ''); note.textContent = 'Loss: press Train to start'; return; }
+  if (!h.length) { $('#loss path').setAttribute('d', ''); note.textContent = now.seen ? 'Already trained. Press Reset to start from zero.' : 'Loss: press Train to start'; return; }
   const lo = h.reduce((m, v) => Math.min(m, v)), hi = maxOf(h), range = hi - lo || 1;
   $('#loss path').setAttribute('d', 'M' + h.map((v, k) => `${h.length > 1 ? k / (h.length - 1) * 100 : 0} ${38 - (v - lo) / range * 34}`).join('L'));
   const k = at === undefined ? h.length - 1 : Math.round(at * (h.length - 1));
@@ -651,7 +693,7 @@ $('#loss').onpointerleave = () => lossChart();
 // Redraw. `weightsChanged` also refreshes the test score and the code map, at most twice a second while training.
 function show(weightsChanged) {
   let slow = false;
-  if (weightsChanged) {
+  if (weightsChanged && now.net) {
     slow = !training || performance.now() - lastSlow > 500;
     if (slow) { $('#score').textContent = now.score(); lastSlow = performance.now(); }
     $('#seen').textContent = now.seen.toLocaleString();
@@ -674,35 +716,15 @@ function setTraining(on) {
 function setPlaying(on) {
   clearInterval(playing);
   playing = on ? setInterval(() => { now.tick(); show(); }, now.speed) : 0;
-  $('#play').textContent = on ? 'Stop' : now.playName;
+  $('#play').textContent = on ? 'Stop' : now.playLabel;
 }
 $('#train').onclick = () => { setTraining(!training); if (!training) show(true); };
 $('#once').onclick = () => { setTraining(false); step(); show(true); };
 $('#reset').onclick = () => { setTraining(false); reset(now); show(true); };
 $('#play').onclick = () => setPlaying(!playing);
-$('#code').onchange = () => { Object.assign(ae, { code: +$('#code').value, sel: [2, 0], pick: null }); reset(ae); buildAE(); openModel('ae'); };
 $('#lr').onchange = () => now.lr = $('#lr').value;
 
-function openModel(name) {
-  if (now) { setTraining(false); setPlaying(false); }
-  now = models[name];
-  $$('nav button').forEach(b => b.setAttribute('aria-pressed', b.dataset.model === name));
-  $$('[data-view]').forEach(s => s.hidden = s.dataset.view !== name);
-  $('#net').hidden = name === 'lstm';
-  cell.style.display = name === 'lstm' ? '' : 'none';
-  $('#lead p').textContent = now.lead;
-  $('#play').textContent = now.playName;
-  $('#play').hidden = false;
-  $('#scoreName').textContent = now.scoreName;
-  $('#lr').value = now.lr;
-  $$('.tag, .cls').forEach(el => el.remove());
-  net3d = now.view;
-  if (net3d) { $('#net').append(...net3d.tags, ...net3d.names); net3d.fit(); }
-  show(true);
-}
-$$('nav button').forEach(b => b.onclick = () => openModel(b.dataset.model));
-
-Object.values(models).forEach(reset);
+Object.values(models).forEach(useTrained);
 const L = (name, sub, maps, side, perRow, size, get, fixed) => ({ name, sub, maps, side, perRow, size, get, fixed });
 cnn.view = new Net3D(cnn, [
   L('Input image', '14 × 14 pixels', 1, [14, 14], 1, 1.9, () => cnn.x, true),
@@ -722,4 +744,3 @@ const buildAE = () => ae.view = new Net3D(ae, [
 buildAE();
 loadDigit();
 syncSequence();
-openModel('cnn');

@@ -1,6 +1,6 @@
 # Neural network simulator
 
-See how a ConvNN, an LSTM and an autoencoder work, one neuron at a time. All three train live in the browser. Click any neuron to see the exact arithmetic behind its value.
+Learn how neural networks work, one small step at a time, with real networks running in your browser. Made for first-time learners and for people preparing for an AI engineer interview.
 
 ## Run it
 
@@ -8,7 +8,13 @@ Use it online: https://jinwoo1015.github.io/neural-network-simulator/
 
 Or download the repo and open `index.html`. There is nothing to install, and it works offline.
 
-## What is inside
+## How it works
+
+Four lessons: the basics, ConvNN, LSTM and autoencoder. Each step explains one idea, shows only the part it talks about, gives you something to try and asks a quick question. Every lesson ends with interview questions, model answers and likely follow-ups.
+
+"Explore freely" shows a whole network at once. Click any neuron to see the exact arithmetic behind its value, or train it from zero.
+
+## The three models
 
 | Model | Task | What to try |
 |---|---|---|
@@ -21,7 +27,10 @@ Orange is positive, blue is negative and white is near zero, everywhere in the a
 ## Code
 
 * `nn.js`: the three networks, their backpropagation and the Adam optimizer, written without an ML library
-* `app.js`: the 3D view, the LSTM diagram and the explanations
+* `app.js`: the 3D view, the LSTM diagram and the explanations of each number
+* `lessons.js`: all lesson text, quick checks and interview questions
+* `course.js`: moving through the steps, and the one-neuron demo
+* `trained.js`: ready-trained weights for the lessons, made by `node train.js`
 * `data.js`: 3,000 MNIST digits shrunk to 14 x 14 pixels
 * `nn.test.js`: checks the gradients numerically and checks that each network learns. Run it with `node nn.test.js`
 
