@@ -4,7 +4,9 @@ See how a ConvNN, an LSTM and an autoencoder work, one neuron at a time. All thr
 
 ## Run it
 
-Download the repo and open `index.html`. There is nothing to install, and it works offline.
+Use it online: https://jinwoo1015.github.io/neural-network-simulator/
+
+Or download the repo and open `index.html`. There is nothing to install, and it works offline.
 
 ## What is inside
 
