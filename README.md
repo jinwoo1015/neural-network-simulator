@@ -10,7 +10,7 @@ Or download the repo and open `index.html`. There is nothing to install, and it 
 
 ## How it works
 
-Four lessons: the basics, ConvNN, LSTM and autoencoder. Each step explains one idea, shows only the part it talks about, gives you something to try and asks a quick question. Every lesson ends with interview questions, model answers and likely follow-ups.
+Four lessons: the basics, ConvNN, LSTM and autoencoder. Each step explains one idea, plays a short cartoon about it, lets you try it on the real network and asks a quick question. Every lesson ends with interview questions, model answers and likely follow-ups.
 
 "Explore freely" shows a whole network at once. Click any neuron to see the exact arithmetic behind its value, or train it from zero.
 
@@ -29,6 +29,7 @@ Orange is positive, blue is negative and white is near zero, everywhere in the a
 * `nn.js`: the three networks, their backpropagation and the Adam optimizer, written without an ML library
 * `app.js`: the 3D view, the LSTM diagram and the explanations of each number
 * `lessons.js`: all lesson text, quick checks and interview questions
+* `cartoon.js`: the cartoons, one scene per step, and their player
 * `course.js`: moving through the steps, and the one-neuron demo
 * `trained.js`: ready-trained weights for the lessons, made by `node train.js`
 * `data.js`: 3,000 MNIST digits shrunk to 14 x 14 pixels

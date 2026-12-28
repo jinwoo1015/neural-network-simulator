@@ -158,6 +158,21 @@ main:not(.free) #cell { max-height: 46vh; }
 #next { background: var(--ink); border-color: var(--ink); color: #fff; white-space: normal; }
 #welcome { margin-bottom: 14px; padding-bottom: 14px; border-bottom: 1px solid var(--line); }
 
+/* The cartoon */
+#tabs { display: flex; gap: 6px; }
+#tabs button[aria-pressed=true], #after [data-watch] { background: var(--ink); border-color: var(--ink); color: #fff; }
+#work.watch > :not(#tabs, #toon) { display: none; }
+#film { display: block; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100vh - 292px); overflow: visible; cursor: pointer; }
+#film text { font-family: Schibsted, sans-serif; font-weight: 650; }
+#film { text-anchor: middle; fill: var(--ink); }
+#film .n { font-family: var(--num); font-weight: 400; dominant-baseline: central; }
+#after { position: absolute; inset: auto 0 16px; display: flex; justify-content: center; gap: 8px; }
+#caption { font-size: 19px; line-height: 1.4; font-weight: 550; min-height: 2.8em; margin: 12px auto 8px; max-width: 62ch; text-align: center; text-wrap: balance; }
+#reel { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
+#run { min-width: 78px; }
+#seek { flex: 1 1 160px; min-width: 0; height: 24px; margin: 0; }
+#reel label { display: flex; align-items: center; gap: 7px; }
+
 /* Interview practice: one readable column */
 main.practice { grid-template-columns: minmax(0, 760px); justify-content: center; }
 main.practice #work, main.free #lesson { display: none; }
@@ -216,6 +231,7 @@ tr.total td { border-top: 1px solid var(--ink); font-weight: 700; padding-top: 5
   main { grid-template-columns: minmax(0, 1fr); padding-inline: 14px; }
   #side { display: contents; }
   #lesson, #bar:not([hidden]) ~ main #lesson { order: 1; max-height: none; } #work #why { grid-template-columns: minmax(0, 1fr); } #turn { position: static; } #work { order: 2; } #why { order: 3; }
+  #work.watch { order: 0; } #film { max-height: none; } #caption { font-size: 17px; }
   #terms { grid-template-columns: 1fr; gap: 2px; } #terms dd { margin-bottom: 10px; }
   header, #bar { padding-inline: 14px; }
   .scroll { overflow-x: auto; }
@@ -272,6 +288,16 @@ tr.total td { border-top: 1px solid var(--ink); font-weight: 700; padding-top: 5
     <aside id="why" data-part="why" aria-label="How the selected neuron gets its value"></aside>
   </div>
   <div id="work">
+    <div id="tabs"><button data-watch="1">Watch the cartoon</button><button data-watch="">Try it yourself</button></div>
+    <section id="toon" aria-label="Cartoon">
+      <div class="stage">
+        <svg id="film" viewBox="0 0 640 360" role="img" aria-labelledby="caption"></svg>
+        <div id="after" hidden><button id="again">Watch again</button><button data-watch="">Try it yourself</button></div>
+      </div>
+      <p id="caption" aria-live="polite"></p>
+      <div id="reel"><button id="run">Play</button><input id="seek" type="range" min="0" step="0.01" aria-label="Position in the cartoon"><span id="clock" class="num"></span>
+        <label><input id="keep" type="checkbox"> Play the whole lesson</label></div>
+    </section>
     <div id="lead"><p></p><button id="play"></button></div>
     <div class="scroll" data-part="stage">
       <svg id="neuron" class="stage" viewBox="0 0 820 350" role="img" aria-label="One neuron: inputs, weights, sum and answer"></svg>
@@ -346,6 +372,7 @@ tr.total td { border-top: 1px solid var(--ink); font-weight: 700; padding-top: 5
 <script src="trained.js"></script>
 <script src="lessons.js"></script>
 <script src="app.js"></script>
+<script src="cartoon.js"></script>
 <script src="course.js"></script>
 </body>
 </html>

@@ -83,6 +83,7 @@ const FREE = { // what "Explore freely" shows
   ae: ['stage', 'why', 'train', 'lr', 'code', 'trio', 'map'],
 };
 const DEMO = JSON.stringify(lstm.seq);
+let watching = true; // the cartoon or the real network, kept from step to step
 let place; // [lesson name, step number], or [name, 'explore']
 
 function setCode(n) {
@@ -105,7 +106,16 @@ function quiz({ q, a, ok, why }) {
 function mount(glide) {
   const [name, n] = place, free = n === 'explore', s = free ? {} : LESSONS[name][n - 1], parts = free ? FREE[name] : s.show || [];
   $$('[data-part]').forEach(el => el.hidden = !parts.includes(el.dataset.part));
-  $('#bar').hidden = !parts.includes('train') && !parts.includes('code');
+  const film = CARTOONS[name][n - 1], on = !!film && watching;
+  $('#tabs').hidden = !film;
+  $$('#tabs button').forEach(b => b.setAttribute('aria-pressed', !!b.dataset.watch === on));
+  $('#tabs').lastElementChild.textContent = s.tryIt ? 'Try it yourself' : 'Words and models';
+  $('#after').lastElementChild.textContent = $('#tabs').lastElementChild.textContent;
+  $('#toon').hidden = !on;
+  $('#work').classList.toggle('watch', on);
+  $('#try').hidden = on || !s.tryIt;
+  on ? toon.open(film) : toon.close();
+  $('#bar').hidden = on || !parts.includes('train') && !parts.includes('code');
   $$('[data-view]').forEach(el => el.hidden = el.dataset.view !== name);
   $('#neuron').style.display = name === 'basics' ? '' : 'none';
   $('#net').hidden = name === 'basics' || name === 'lstm';
@@ -154,7 +164,7 @@ function render() {
     now.playLabel = typeof s.play === 'string' ? s.play : now.playName;
     $('#play').textContent = now.playLabel;
     $('#play').disabled = false;
-    if (s.sel?.[1] === -1) { now.show(true); now.sel[1] = now.start(s.sel[0]); }
+    if (s.sel?.[1] === -1) { now.sel[1] = 0; now.show(true); now.sel[1] = now.start(s.sel[0]); }
   }
 
   document.title = `${free ? 'Explore' : s.title} | ${TITLES[name]} | Neural network simulator`;
@@ -178,7 +188,6 @@ function render() {
       ? '<p>Say your answer out loud first, then open the question and compare. The second part is what a good interviewer may ask next.</p>' +
         s.qa.map(([q, a, more]) => `<details><summary>${q}</summary><div><p>${a}</p><p class="soft"><b>If they go deeper:</b> ${more}</p></div></details>`).join('')
       : s.say;
-    $('#try').hidden = !s.tryIt;
     $('#try p').innerHTML = s.tryIt || '';
     if (s.play) $('#try').append($('#play'));
     $('#check').innerHTML = '';
@@ -200,6 +209,12 @@ $('#mode').onclick = () => {
   if (n !== 'explore') lastStep[name] = n;
   location.hash = n === 'explore' ? `${name}/${lastStep[name] || 1}` : `${name}/explore`;
 };
+$$('[data-watch]').forEach(b => b.onclick = () => {
+  watching = !!b.dataset.watch;
+  setTraining(false);
+  setPlaying(false);
+  mount();
+});
 $$('nav button').forEach(b => b.onclick = () => location.hash = `${b.dataset.model}/1`);
 addEventListener('hashchange', render);
 render();
